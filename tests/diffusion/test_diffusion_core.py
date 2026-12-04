@@ -62,6 +62,29 @@ def test_uniform_ddim_schedule_returns_requested_valid_timesteps(steps) -> None:
         assert np.array_equal(timesteps, expected)
 
 
+@pytest.mark.parametrize("method", ["uniform", "quad"])
+@pytest.mark.parametrize("steps", [37, 1000])
+@pytest.mark.parametrize(
+    "steps_type,total_type",
+    [(np.uint64, int), (int, np.uint64), (np.uint64, np.uint64)],
+)
+def test_ddim_schedule_accepts_uint64_counts(
+    method, steps, steps_type, total_type
+) -> None:
+    expected = make_ddim_timesteps(method, steps, 1000, verbose=False)
+    timesteps = make_ddim_timesteps(
+        method, steps_type(steps), total_type(1000), verbose=False
+    )
+
+    assert np.issubdtype(timesteps.dtype, np.integer)
+    np.testing.assert_array_equal(timesteps, expected)
+    alphas = np.linspace(0.9999, 0.01, 1000)
+    _, selected, _ = make_ddim_sampling_parameters(
+        alphas, timesteps, eta=0.0, verbose=False
+    )
+    np.testing.assert_array_equal(selected, alphas[expected])
+
+
 def test_full_ddim_schedule_uses_clean_data_as_previous_alpha() -> None:
     alphas = np.linspace(0.9999, 0.01, 1000)
     timesteps = make_ddim_timesteps("uniform", 1000, 1000, verbose=False)

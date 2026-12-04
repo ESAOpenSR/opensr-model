@@ -326,6 +326,9 @@ def make_ddim_timesteps(
         raise ValueError("num_ddpm_timesteps must be a positive integer")
     if num_ddim_timesteps > num_ddpm_timesteps:
         raise ValueError("num_ddim_timesteps cannot exceed num_ddpm_timesteps")
+    # Avoid NumPy unsigned scalar promotion producing floating-point indices.
+    num_ddim_timesteps = int(num_ddim_timesteps)
+    num_ddpm_timesteps = int(num_ddpm_timesteps)
     if ddim_discr_method not in {"uniform", "quad"}:
         raise NotImplementedError(
             f'There is no ddim discretization method called "{ddim_discr_method}"'
