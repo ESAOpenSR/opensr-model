@@ -248,8 +248,9 @@ count. Native DDIM additionally requires that the requested count divide the
 training timestep count exactly; invalid schedules now fail explicitly.
 
 Configured eta/temperature values apply to DDIM only. For DPM-Solver++, explicit
-`sampling_eta` must be omitted or zero and `sampling_temperature` must be omitted
-or one. Unsupported overrides raise an error rather than being silently ignored.
+nonzero explicit `sampling_eta` emits a warning and is ignored, so legacy DDIM
+calls continue to run. Omit eta or set it to zero to avoid the warning. Explicit
+`sampling_temperature` must still be omitted or one; other values raise an error.
 Diffusers is now a base installation dependency, so the default inference path
 works with a standard installation. It is still imported only when this sampler
 is selected. The `dpm` extra remains a compatibility alias for existing install
