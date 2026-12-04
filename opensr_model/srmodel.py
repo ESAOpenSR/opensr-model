@@ -19,6 +19,7 @@ import numpy as np
 from typing import Literal
 import shutil
 import random
+import warnings
 import numpy as np
 from einops import rearrange
 from opensr_model.utils import suppress_stdout
@@ -237,6 +238,8 @@ class SRLatentDiffusion(torch.nn.Module):
                 denoiser_settings.sampling_steps when configured; otherwise defaults
                 to 3 for DPM-Solver++ and 100 for DDIM. Explicit arguments override
                 the configured count.
+            sampling_eta (float, optional): DDIM per-step noise strength.
+                DPM-Solver++ ignores this argument and warns if it is nonzero.
             sampling_temperature (float, optional): DDIM noise temperature.
                 Defaults to 1.0. The higher the temperature, the more stochastic
                 the denoiser is (random noise gets multiplied by this).
@@ -255,8 +258,9 @@ class SRLatentDiffusion(torch.nn.Module):
             sampler (str, optional): "ddim" or "dpm_solver++" (second-order
                 multistep ODE solver). Falls back to denoiser_settings.sampler,
                 then "dpm_solver++" if absent. DPM-Solver++ ignores configured
-                DDIM eta/temperature; explicit overrides must be 0 and 1,
-                respectively. Initial noise and conditioning remain stochastic.
+                DDIM eta/temperature; nonzero explicit eta warns and is ignored.
+                Explicit temperature must be 1 or None. Initial noise and
+                conditioning remain stochastic.
 
         Returns:
             torch.Tensor: The super resolved image or batch of images with a shape of
@@ -286,7 +290,13 @@ class SRLatentDiffusion(torch.nn.Module):
                 )
         else:
             if sampling_eta is not None and sampling_eta != 0.0:
-                raise ValueError("DPM-Solver++ requires sampling_eta=0 or None")
+                warnings.warn(
+                    "sampling_eta is not supported by DPM-Solver++ and will be "
+                    "ignored. Eta only affects DDIM; omit it or set it to 0 "
+                    "to silence this warning.",
+                    UserWarning,
+                    stacklevel=2,
+                )
             if sampling_temperature is not None and sampling_temperature != 1.0:
                 raise ValueError("DPM-Solver++ requires sampling_temperature=1 or None")
             dpm_sampler = DPMSolverPlusPlusSampler(self.model, sampling_steps)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from types import MethodType, SimpleNamespace
+import warnings
 
 import numpy as np
 import pytest
@@ -224,8 +225,9 @@ def test_uncertainty_map_returns_twice_channel_mean_standard_deviation(
         "missing_count",
     ],
 )
+@pytest.mark.parametrize("eta", [None, 0.0, 0.95, 1.0])
 def test_dpm_forward_uses_config_and_resets_history(
-    monkeypatch, save_iterations, selection
+    monkeypatch, save_iterations, selection, eta
 ):
     pytest.importorskip("diffusers")
     model, ddim = _stub_inference_model()
@@ -264,9 +266,17 @@ def test_dpm_forward_uses_config_and_resets_history(
     x = torch.ones(2, 4, 8, 8)
 
     torch.manual_seed(42)
-    first = model(x, save_iterations=save_iterations, **kwargs)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        first = model(x, sampling_eta=eta, save_iterations=save_iterations, **kwargs)
+    eta_warnings = [w for w in caught if "sampling_eta" in str(w.message)]
+    assert len(eta_warnings) == (0 if eta in (None, 0.0) else 1)
+    if eta_warnings:
+        assert eta_warnings[0].category is UserWarning
+        assert "not supported by DPM-Solver++" in str(eta_warnings[0].message)
+        assert "ignored" in str(eta_warnings[0].message)
     torch.manual_seed(42)
-    second = model(x, save_iterations=save_iterations, **kwargs)
+    second = model(x, sampling_eta=0.0, save_iterations=save_iterations, **kwargs)
     assert len(calls) == 2 * expected_steps
     assert all(torch.equal(c, x + 10) for _, c in calls)
     assert all(t.shape == (2,) for t, _ in calls)
@@ -294,7 +304,6 @@ def test_dpm_forward_uses_config_and_resets_history(
     "kwargs, message",
     [
         ({"sampler": "unknown"}, "sampler must"),
-        ({"sampler": "dpm_solver++", "sampling_eta": 0.95}, "sampling_eta"),
         (
             {"sampler": "dpm_solver++", "sampling_temperature": 0},
             "sampling_temperature",

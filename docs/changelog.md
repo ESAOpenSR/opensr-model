@@ -1,5 +1,50 @@
 # Changelog
 
+## v1.2.3 — 2026-12-04
+
+This maintenance release fixes Colab notebook sampling and map selection, and
+repairs low-level DDIM schedules. Model weights and the default 3-step
+DPM-Solver++ inference protocol are unchanged.
+
+### Sampling compatibility
+
+- DPM-Solver++ now warns and ignores an explicitly supplied nonzero
+  `sampling_eta` instead of raising an error. Eta affects DDIM only; omit it or
+  set it to zero to avoid the warning. Unsupported DPM temperature overrides
+  still raise an error.
+- Fix full-length uniform DDIM schedules, their clean-data endpoint, and the
+  original-step sigma lookup. Sparse uniform schedules now contain exactly the
+  requested number of indices, including non-dividing counts.
+- Validate low-level DDIM timestep counts and handle NumPy unsigned integers.
+  Public SR inference and training previews retain their stricter requirement
+  for DDIM step counts to divide, and be shorter than, the training schedule.
+
+### Colab notebooks
+
+- Select DPM-Solver++ explicitly for ordinary notebook super-resolution, with
+  three-step demo inference. Keep uncertainty estimation explicitly on DDIM
+  with 100 steps, and retain DDIM comparisons in the sampling benchmark.
+- Load configs bundled with the installed package in the no-code notebook and
+  walkthrough, avoiding configuration drift from GitHub main.
+- Replace OSM public map tiles with attributed Esri World Imagery, enable the
+  Colab custom widget manager, and correct map sizing.
+
+### Upgrade
+
+Python **3.12 or newer** is required:
+
+```bash
+pip install --upgrade 'opensr-model==1.2.3'
+```
+
+Restart an existing Colab runtime after upgrading, then rerun the updated
+notebook cells. GitHub notebook changes do not update previously saved Colab
+copies automatically. This release does not publish new model weights.
+
+Validation includes the repository test suite, pretrained v1 CPU inference with
+matching outputs for zero and ignored eta, and local map-widget interaction
+checks. Full Colab browser/GPU execution has not been verified.
+
 ## v1.2.2 — 2026-10-23
 
 This maintenance release improves inference device handling, input validation,
@@ -248,8 +293,9 @@ count. Native DDIM additionally requires that the requested count divide the
 training timestep count exactly; invalid schedules now fail explicitly.
 
 Configured eta/temperature values apply to DDIM only. For DPM-Solver++, explicit
-`sampling_eta` must be omitted or zero and `sampling_temperature` must be omitted
-or one. Unsupported overrides raise an error rather than being silently ignored.
+nonzero explicit `sampling_eta` emits a warning and is ignored, so legacy DDIM
+calls continue to run. Omit eta or set it to zero to avoid the warning. Explicit
+`sampling_temperature` must still be omitted or one; other values raise an error.
 Diffusers is now a base installation dependency, so the default inference path
 works with a standard installation. It is still imported only when this sampler
 is selected. The `dpm` extra remains a compatibility alias for existing install
