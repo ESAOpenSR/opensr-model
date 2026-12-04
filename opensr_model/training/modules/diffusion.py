@@ -1037,6 +1037,16 @@ class DiffusionTrainingModule(pl.LightningModule):
         temperature: float,
         generator: torch.Generator,
     ) -> torch.Tensor:
+        # Keep the training-preview protocol explicit. The low-level DDIM
+        # schedule builder supports any valid step count, but these previews
+        # intentionally require a proper divisor of the training schedule.
+        num_timesteps = self.diffusion.num_timesteps
+        if not 1 <= steps < num_timesteps or num_timesteps % steps:
+            raise ValueError(
+                "Choose a positive step count that divides the training "
+                "schedule and is smaller than its full length."
+            )
+
         # Reuse the repository's exact schedule construction, while handling
         # both eps- and x0-parameterized model outputs below.
         self.diffusion.device = conditioning.device

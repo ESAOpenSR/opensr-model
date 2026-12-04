@@ -190,10 +190,11 @@ def test_validation_sampler_is_reproducible_without_advancing_global_rng(
     assert torch.equal(torch.random.get_rng_state(), before)
 
 
-def test_nondividing_validation_ddim_steps_are_rejected(tiny_model_config):
+@pytest.mark.parametrize("steps", [4, 10])
+def test_validation_ddim_steps_must_be_a_proper_divisor(tiny_model_config, steps):
     module = DiffusionTrainingModule(tiny_model_config, validation_num_samples=0)
     with pytest.raises(ValueError, match="divides"):
-        module.sample_super_resolution(torch.ones(1, 4, 4, 4), steps=4)
+        module.sample_super_resolution(torch.ones(1, 4, 4, 4), steps=steps)
 
 
 def test_training_rejects_parameterization_incompatible_with_public_inference(

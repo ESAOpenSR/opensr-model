@@ -267,9 +267,15 @@ def make_ddim_sampling_parameters(
             alphas (np.ndarray): Array of alpha values for each timestep.
             alphas_prev (np.ndarray): Array of alpha values for the previous timestep.
     """
-    # select alphas for computing the variance schedule
+    # Select alphas for computing the variance schedule. When a full schedule
+    # starts at t=0, its previous alpha is the clean-data endpoint, 1.0.
     alphas = alphacums[ddim_timesteps]
-    alphas_prev = np.asarray([alphacums[0]] + alphacums[ddim_timesteps[:-1]].tolist())
+    first_alpha_prev = (
+        1.0 if len(ddim_timesteps) and ddim_timesteps[0] == 0 else alphacums[0]
+    )
+    alphas_prev = np.asarray(
+        [first_alpha_prev] + alphacums[ddim_timesteps[:-1]].tolist()
+    )
 
     # according the the formula provided in https://arxiv.org/abs/2010.02502
     sigmas = eta * np.sqrt(
@@ -298,28 +304,57 @@ def make_ddim_timesteps(
     Args:
         ddim_discr_method (str): The method to use for discretizing the timesteps.
             Must be either 'uniform' or 'quad'.
-        num_ddim_timesteps (int): The number of timesteps to use for computing alphas.
-        num_ddpm_timesteps (int): The total number of timesteps in the DDPM model.
+        num_ddim_timesteps (int): Positive number of timesteps to use for computing
+            alphas; must not exceed `num_ddpm_timesteps`.
+        num_ddpm_timesteps (int): Positive total number of timesteps in the DDPM model.
         verbose (bool, optional): Whether to print out the selected timesteps. Defaults to True.
 
     Returns:
         np.ndarray: An array of timesteps to use for computing alphas in the ddim sampler.
     """
-    if ddim_discr_method == "uniform":
-        c = num_ddpm_timesteps // num_ddim_timesteps
-        ddim_timesteps = np.asarray(list(range(0, num_ddpm_timesteps, c)))
-    elif ddim_discr_method == "quad":
-        ddim_timesteps = (
-            (np.linspace(0, np.sqrt(num_ddpm_timesteps * 0.8), num_ddim_timesteps)) ** 2
-        ).astype(int)
-    else:
+    if (
+        isinstance(num_ddim_timesteps, (bool, np.bool_))
+        or not isinstance(num_ddim_timesteps, (int, np.integer))
+        or num_ddim_timesteps <= 0
+    ):
+        raise ValueError("num_ddim_timesteps must be a positive integer")
+    if (
+        isinstance(num_ddpm_timesteps, (bool, np.bool_))
+        or not isinstance(num_ddpm_timesteps, (int, np.integer))
+        or num_ddpm_timesteps <= 0
+    ):
+        raise ValueError("num_ddpm_timesteps must be a positive integer")
+    if num_ddim_timesteps > num_ddpm_timesteps:
+        raise ValueError("num_ddim_timesteps cannot exceed num_ddpm_timesteps")
+    # Avoid NumPy unsigned scalar promotion producing floating-point indices.
+    num_ddim_timesteps = int(num_ddim_timesteps)
+    num_ddpm_timesteps = int(num_ddpm_timesteps)
+    if ddim_discr_method not in {"uniform", "quad"}:
         raise NotImplementedError(
             f'There is no ddim discretization method called "{ddim_discr_method}"'
         )
 
-    # assert ddim_timesteps.shape[0] == num_ddim_timesteps
-    # add one to get the final alpha values right (the ones from first scale to data during sampling)
-    steps_out = ddim_timesteps + 1
+    if ddim_discr_method == "uniform":
+        if num_ddim_timesteps == num_ddpm_timesteps:
+            # A full schedule uses every zero-based DDPM timestep. Applying the
+            # legacy +1 offset here would produce an out-of-range final index.
+            steps_out = np.arange(num_ddpm_timesteps)
+        else:
+            # Build exactly the requested number of indices. range(0, N, N // S)
+            # can overshoot S when N is not divisible by S (and may include N - 1,
+            # which becomes the invalid index N after the legacy +1 offset).
+            ddim_timesteps = (
+                np.arange(num_ddim_timesteps, dtype=np.int64)
+                * num_ddpm_timesteps
+                // num_ddim_timesteps
+            )
+            # Preserve the existing one-based offset for sparse DDIM schedules.
+            steps_out = ddim_timesteps + 1
+    else:
+        ddim_timesteps = (
+            (np.linspace(0, np.sqrt(num_ddpm_timesteps * 0.8), num_ddim_timesteps)) ** 2
+        ).astype(int)
+        steps_out = ddim_timesteps + 1
     if verbose:
         print(f"Selected timesteps for ddim sampler: {steps_out}")
     return steps_out
@@ -701,8 +736,9 @@ class DDIMSampler(object):
             if use_original_steps
             else self.ddim_sqrt_one_minus_alphas
         )
+        # Both sigma schedules are owned by the sampler and built by make_schedule.
         sigmas = (
-            self.model.ddim_sigmas_for_original_num_steps
+            self.ddim_sigmas_for_original_num_steps
             if use_original_steps
             else self.ddim_sigmas
         )
