@@ -21,9 +21,9 @@ DPM-Solver++ inference protocol are unchanged.
 
 ### Colab notebooks
 
-- Select DPM-Solver++ explicitly across notebooks, with three-step demo
-  inference and uncertainty sampling. Keep DDIM as an explicit comparison in
-  the sampling benchmark.
+- Select DPM-Solver++ explicitly for ordinary notebook super-resolution, with
+  three-step demo inference. Keep uncertainty estimation explicitly on DDIM
+  with 100 steps, and retain DDIM comparisons in the sampling benchmark.
 - Load configs bundled with the installed package in the no-code notebook and
   walkthrough, avoiding configuration drift from GitHub main.
 - Replace OSM public map tiles with attributed Esri World Imagery, enable the
